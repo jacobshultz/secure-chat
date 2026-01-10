@@ -1,17 +1,42 @@
 import socket
+import threading
+import json
+from RSA import encrypt, decrypt, make_keys
 
-HOST = "127.0.0.1"  # Standard loopback interface address (localhost)
-PORT = 65432  # Port to listen on (non-privileged ports are > 1023)
+HOST = "127.0.0.1"
+PORT = 5000
 
-with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s: # create IPv4 TCP socket
-    s.bind((HOST, PORT)) # associate this socket with the IP and port
-    s.listen() # wait for connections
-    conn, addr = s.accept() # blocks execution and wait for client connection
-    with conn: # with the new client connection (also a socket) perform work
-        print(f"Connected by {addr}")
-        while True:
-            data = conn.recv(1024)
-            if not data: # if data is an empty bytes object the client has closed the connection.
-                print("Client terminated the connection, closing...")
-                break
-            conn.sendall(data)
+MY_PRIV, MY_PUB = make_keys()
+CLIENT_PUB = None
+
+def recv_loop(conn): # recieve from client
+    while True:
+        data = conn.recv(4096)
+        if not data:
+            print("Client has left the chat.")
+            break
+
+        c_msg = decrypt(data.decode(), MY_PRIV)
+        print(f"\nClient: {c_msg}")
+    conn.close()
+
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+    s.bind((HOST, PORT))
+    s.listen(1) # listen for one connection only
+    print("Successfully initialized. Waiting for client...")
+    conn, addr = s.accept()
+    print("Connected:", addr)
+
+    # key exchange
+    conn.sendall(json.dumps(MY_PUB).encode())
+    CLIENT_PUB = tuple(json.loads(conn.recv(4096).decode()))
+
+    threading.Thread(target=recv_loop, args=(conn,), daemon=True).start() # create thread to recieve messages concurrently with the program.
+
+    while True:
+        msg = input("You: ")
+        if msg.lower() == "quit":
+            break
+
+        ct = encrypt(msg, CLIENT_PUB)
+        conn.sendall(ct.encode())

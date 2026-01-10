@@ -1,2 +1,3 @@
 # secure-chat
-This is an application that facilitates two-way encrypted messaging
+
+An application to facilitate two-way encrypted messaging
